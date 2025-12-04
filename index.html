@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amigo Secreto - Painel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f4f9; }
+        .container { max-width: 800px; margin-top: 50px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 class="text-center mb-4">🎁 Gerenciador de Amigo Secreto</h1>
+
+    <div id="login-screen" class="card p-4 shadow-sm">
+        <h3 class="mb-3">Acesso Administrativo</h3>
+        <div class="mb-3">
+            <label>Usuário</label>
+            <input type="text" id="user" class="form-control" value="admin">
+        </div>
+        <div class="mb-3">
+            <label>Senha</label>
+            <input type="password" id="pass" class="form-control" value="123456">
+        </div>
+        <button onclick="fazerLogin()" class="btn btn-primary w-100">Entrar</button>
+    </div>
+
+    <div id="app-screen" class="hidden">
+        <div class="d-flex justify-content-between mb-3">
+            <h4>Participantes</h4>
+            <button onclick="sair()" class="btn btn-outline-danger btn-sm">Sair</button>
+        </div>
+
+        <div class="card p-3 mb-4">
+            <div class="row g-2">
+                <div class="col-md-5">
+                    <input type="text" id="nome" class="form-control" placeholder="Nome">
+                </div>
+                <div class="col-md-5">
+                    <input type="email" id="email" class="form-control" placeholder="E-mail">
+                </div>
+                <div class="col-md-2">
+                    <button onclick="cadastrar()" class="btn btn-success w-100">Adicionar</button>
+                </div>
+            </div>
+        </div>
+
+        <ul id="lista-participantes" class="list-group mb-4">
+            </ul>
+
+        <div class="text-center">
+            <button onclick="realizarSorteio()" class="btn btn-warning btn-lg fw-bold">🎲 REALIZAR SORTEIO</button>
+        </div>
+
+        <div id="resultado-area" class="mt-4 hidden">
+            <h3 class="text-center text-success">Resultado do Sorteio:</h3>
+            <ul id="lista-resultado" class="list-group mt-2"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'http://localhost:3000';
+    let token = localStorage.getItem('token_amigo');
+
+    // Verifica se já está logado ao abrir
+    if (token) {
+        mostrarApp();
+    }
+
+    // --- FUNÇÕES DE LOGIN ---
+    async function fazerLogin() {
+        const usuario = document.getElementById('user').value;
+        const senha = document.getElementById('pass').value;
+
+        const res = await fetch(`${API_URL}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ usuario, senha })
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+            token = data.token;
+            localStorage.setItem('token_amigo', token);
+            mostrarApp();
+        } else {
+            alert('Erro: ' + data.erro);
+        }
+    }
+
+    function sair() {
+        localStorage.removeItem('token_amigo');
+        location.reload();
+    }
+
+    function mostrarApp() {
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-screen').classList.remove('hidden');
+        listarParticipantes();
+    }
+
+    // --- FUNÇÕES DA API ---
+
+    async function listarParticipantes() {
+        const res = await fetch(`${API_URL}/participantes`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        
+        const lista = document.getElementById('lista-participantes');
+        lista.innerHTML = '';
+
+        data.participantes.forEach(p => {
+            lista.innerHTML += `
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    ${p.nome} (${p.email})
+                    <button onclick="excluir(${p.id})" class="btn btn-danger btn-sm">X</button>
+                </li>
+            `;
+        });
+    }
+
+    async function cadastrar() {
+        const nome = document.getElementById('nome').value;
+        const email = document.getElementById('email').value;
+
+        const res = await fetch(`${API_URL}/participantes`, {
+            method: 'POST',
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ nome, email })
+        });
+
+        if (res.ok) {
+            document.getElementById('nome').value = '';
+            document.getElementById('email').value = '';
+            listarParticipantes();
+        } else {
+            alert('Erro ao cadastrar');
+        }
+    }
+
+    async function excluir(id) {
+        if(!confirm('Tem certeza?')) return;
+
+        await fetch(`${API_URL}/participantes/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        listarParticipantes();
+    }
+
+    async function realizarSorteio() {
+        const res = await fetch(`${API_URL}/sorteio`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        const data = await res.json();
+
+        if (res.ok) {
+            const listaRes = document.getElementById('lista-resultado');
+            listaRes.innerHTML = '';
+            
+            data.resultado.forEach(par => {
+                listaRes.innerHTML += `
+                    <li class="list-group-item list-group-item-success">
+                        <b>${par.quem_tirou}</b> tirou 🎁 <b>${par.tirou}</b>
+                    </li>
+                `;
+            });
+            document.getElementById('resultado-area').classList.remove('hidden');
+        } else {
+            alert(data.erro);
+        }
+    }
+</script>
+
+</body>
+</html>
